@@ -81,15 +81,10 @@ func (in *Installer) Prepare(ctx context.Context, l *List, data, sig []byte, c C
 	if NoUpdater {
 		return errors.New("this build is updated by its package manager")
 	}
-	f := in.folder()
-	if err := os.MkdirAll(string(f), 0o750); err != nil {
+	if err := in.keepList(data, sig); err != nil {
 		return err
 	}
-	if data != nil {
-		_ = writeAtomic(f.path(keptListFile+SigSuffix), sig, 0o600)
-		_ = writeAtomic(f.path(keptListFile), data, 0o600)
-	}
-	if why := whyNot(l, c, in.Version, f.skip()); why != "" {
+	if why := whyNot(l, c, in.Version, in.folder().skip()); why != "" {
 		return errors.New(why)
 	}
 	in.mu.Lock()
@@ -118,11 +113,33 @@ func (in *Installer) Prepare(ctx context.Context, l *List, data, sig []byte, c C
 	return nil
 }
 
+// keepList keeps the signed list for the launcher's withdrawn check.
+func (in *Installer) keepList(data, sig []byte) error {
+	f := in.folder()
+	if err := os.MkdirAll(string(f), 0o750); err != nil {
+		return err
+	}
+	if data != nil {
+		_ = writeAtomic(f.path(keptListFile+SigSuffix), sig, 0o600)
+		_ = writeAtomic(f.path(keptListFile), data, 0o600)
+	}
+	return nil
+}
+
 // Staged is the downloaded, checked release, if any.
 func (in *Installer) Staged() (Channel, bool) {
 	in.mu.Lock()
 	defer in.mu.Unlock()
 	return in.offer, in.staged != nil
+}
+
+// keepReady forgets a release got ready to install, unless it is version.
+func (in *Installer) keepReady(version string) {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	if in.staged != nil && !in.installing && !sameVersion(in.staged.Version, version) {
+		in.staged, in.offer, in.prog = nil, Channel{}, Progress{}
+	}
 }
 
 // Install waits until nothing important runs, copies the database when the

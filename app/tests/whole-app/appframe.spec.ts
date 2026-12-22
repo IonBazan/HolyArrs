@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { tmdbPort } from '../fakes/index.mjs';
 import { noSidewaysScroll, owner, signIn, openAdvanced } from '../helpers/helpers.ts';
 
 // The rest of the app frame (3.4.3, 3.5.7-3.5.12): signed-in devices, This
@@ -119,7 +120,7 @@ test('Schedules: next feed check, run it now, change how often', async () => {
 	await phone(page, '/settings/schedules');
 });
 
-test('a newer release shows a notice, and the check is always on', async () => {
+test('a newer release on your own feed shows a notice, and the check is always on', async () => {
 	// The update check settings moved to System > Health checks; the notice stays on This app.
 	const saved = async () => {
 		await page.getByRole('button', { name: 'Save' }).click();
@@ -129,6 +130,7 @@ test('a newer release shows a notice, and the check is always on', async () => {
 	// The page shows its settings once they load; then open Advanced.
 	await page.locator('details.advanced').first().waitFor();
 	await openAdvanced(page);
+	await page.getByLabel('Release feed', { exact: true }).fill(`http://127.0.0.1:${tmdbPort}/releases/latest`);
 	await page.getByLabel('Feed may be on the local network').check();
 	await saved();
 	await page.goto('/health?tab=updates');
