@@ -27,7 +27,8 @@ type Source struct {
 // AddPresent adds each File's present subtitles to its media facts, which
 // name only the tracks inside the video: their languages join
 // subtitle_languages, and subtitle_sources lists them all. It changes what is
-// shown, never what is stored.
+// shown, never what is stored. Tracks of a video that was replaced since the
+// last look are left out until the next one lists the new ones.
 func AddPresent(ctx context.Context, q database.Lister, files ...*mediafiles.File) error {
 	ids := make([]int64, 0, len(files))
 	for _, f := range files {
@@ -40,9 +41,10 @@ func AddPresent(ctx context.Context, q database.Lister, files ...*mediafiles.Fil
 	if err != nil {
 		return err
 	}
-	rows, err := q.QueryContext(ctx, `SELECT file_id, language, place, origin, COALESCE(site_name, ''), COALESCE(codec, ''), forced, hearing_impaired
-		FROM subtitles WHERE state = 'present' AND place IN ('built_in', 'beside') AND file_id IN (SELECT value FROM json_each(?))
-		ORDER BY file_id, place = 'beside', language, forced, hearing_impaired, id`, string(list))
+	rows, err := q.QueryContext(ctx, `SELECT s.file_id, s.language, s.place, s.origin, COALESCE(s.site_name, ''), COALESCE(s.codec, ''), s.forced, s.hearing_impaired
+		FROM subtitles s JOIN files f ON f.id = s.file_id LEFT JOIN subtitle_looks l ON l.file_id = s.file_id
+		WHERE s.state = 'present' AND (s.place = 'beside' OR s.place = 'built_in' AND NOT `+videoReplaced+`) AND s.file_id IN (SELECT value FROM json_each(?))
+		ORDER BY s.file_id, s.place = 'beside', s.language, s.forced, s.hearing_impaired, s.id`, string(list))
 	if err != nil {
 		return err
 	}
